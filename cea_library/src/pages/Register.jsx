@@ -1,0 +1,149 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
+import { UserPlus, ArrowRight } from "lucide-react";
+
+export default function Register() {
+  const navigate = useNavigate();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [mobile, setMobile] = useState("");
+  const [collegeId, setCollegeId] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const register = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+
+    try {
+      const res = await fetch("http://localhost:5000/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, password, mobile, collegeId }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) throw new Error(data.message);
+
+      alert("Registered successfully! Please verify the OTP sent to your email.");
+      navigate("/verify-otp", { state: { email } });
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-[calc(100vh-80px)] flex items-center justify-center bg-slate-50 p-4">
+      <div className="flex flex-col md:flex-row w-full max-w-4xl bg-white rounded-3xl shadow-2xl overflow-hidden min-h-[600px]">
+        {/* LEFT BRANDING SIDE */}
+        <motion.div
+           initial={{ x: -100, opacity: 0 }}
+           animate={{ x: 0, opacity: 1 }}
+           transition={{ duration: 0.6 }}
+           className="hidden md:flex flex-col justify-center items-center w-1/2 bg-[#0A2647] text-white p-12 relative"
+        >
+          <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?q=80&w=2340&auto=format&fit=crop')] opacity-20 bg-cover bg-center"></div>
+          <div className="relative z-10 text-center">
+            <h1 className="serif text-4xl font-bold mb-4">Join Us</h1>
+            <p className="text-blue-200 text-lg mb-8">
+              Become a member of our digital library ecosystem. Access resources, chat with peers, and more.
+            </p>
+          </div>
+        </motion.div>
+
+        {/* RIGHT FORM SIDE */}
+        <motion.div 
+           initial={{ x: 100, opacity: 0 }}
+           animate={{ x: 0, opacity: 1 }}
+           transition={{ duration: 0.6, delay: 0.2 }}
+           className="w-full md:w-1/2 p-8 md:p-12 flex flex-col justify-center"
+        >
+          <div className="mb-8 text-center md:text-left">
+            <h2 className="serif text-3xl font-bold text-gray-900 mb-2">Create Account</h2>
+            <p className="text-gray-500">Sign up to get started</p>
+          </div>
+
+          <form onSubmit={register} className="space-y-6">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Full Name</label>
+              <input
+                placeholder="John Doe"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="input"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Email Address</label>
+              <input
+                placeholder="student@college.edu"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="input"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Mobile Number</label>
+                <input
+                  placeholder="+91 9876543210"
+                  value={mobile}
+                  onChange={(e) => setMobile(e.target.value)}
+                  className="input"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">College ID</label>
+                <input
+                  placeholder="CEA-2024-XXX"
+                  value={collegeId}
+                  onChange={(e) => setCollegeId(e.target.value)}
+                  className="input"
+                  required
+                />
+              </div>
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Password</label>
+              <input
+                placeholder="••••••••"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="input"
+                required
+              />
+            </div>
+
+            <button 
+              disabled={loading}
+              className="w-full bg-[#0A2647] text-white py-4 rounded-xl font-bold text-lg hover:bg-[#061a33] transition flex items-center justify-center gap-2"
+            >
+              {loading ? "Creating Account..." : <>Sign Up <ArrowRight size={20} /></>}
+            </button>
+          </form>
+
+          <div className="mt-8 text-center text-gray-600">
+            Already have an account?{" "}
+            <span
+              onClick={() => navigate("/login")}
+              className="text-[#0A2647] font-bold cursor-pointer hover:underline"
+            >
+              Log In
+            </span>
+          </div>
+        </motion.div>
+      </div>
+    </div>
+  );
+}
