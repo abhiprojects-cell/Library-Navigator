@@ -1,87 +1,164 @@
 import dotenv from "dotenv";
+dotenv.config();
+
 import app from "./src/app.js";
 import connectDB from "./src/config/db.js";
 import http from "http";
 import { Server } from "socket.io";
-import seatRoutes from "./src/routes/seat.routes.js"; // ✅ ADD
+import seatRoutes from "./src/routes/seat.routes.js";
 
-dotenv.config();
-connectDB();
+/* ================= SERVER INIT ================= */
 
-const PORT = process.env.PORT || 5000;
+const startServer = async () => {
 
-let messages = [];
-let onlineUsers = 0;
-const typingSockets = new Set();
+  try {
 
-const bannedWords = ["fuck", "shit", "ass", "bitch"];
+    /* 1️⃣ CONNECT DATABASE */
 
-const cleanText = (text) => {
-  return bannedWords.reduce((result, word) => {
-    const regex = new RegExp(`\\b${word}\\b`, "gi");
-    return result.replace(regex, "***");
-  }, text);
-};
+    await connectDB();
 
-const server = http.createServer(app);
 
-/* 🔥 SOCKET SETUP */
-const io = new Server(server, {
-  cors: {
-    origin: ["http://localhost:5173", "http://localhost:5174"],
-    methods: ["GET", "POST"],
-  },
-});
+    /* 2️⃣ CREATE SERVER */
 
-/* ================= SEAT ROUTES ================= */
-app.use("/api/seats", seatRoutes(io)); // ✅ ADD
+    const PORT = process.env.PORT || 5000;
 
-/* ================= SOCKET LOGIC ================= */
+    const server = http.createServer(app);
 
-io.on("connection", (socket) => {
-  console.log("✅ User connected:", socket.id);
 
-  onlineUsers++;
-  io.emit("online", onlineUsers);
+    /* 3️⃣ SOCKET.IO */
 
-  socket.emit("oldMessages", messages.slice(-50));
+    const io = new Server(server, {
 
-  socket.on("typing", (isTyping) => {
-    if (isTyping) typingSockets.add(socket.id);
-    else typingSockets.delete(socket.id);
+      cors:{
+        origin:[
+          "http://localhost:5173",
+          "http://localhost:5174"
+        ],
+        methods:["GET","POST"]
+      }
 
-    io.emit("typing", typingSockets.size > 0);
-  });
+    });
 
-  socket.on("sendMessage", (data) => {
-    if (!data.message?.trim() || data.message.length > 500) return;
 
-    const msg = {
-      id: Date.now().toString(),
-      username: data.username || "Anonymous",
-      message: cleanText(data.message),
-      createdAt: new Date(),
+    /* 4️⃣ SEAT ROUTES */
+
+    app.use("/api/seats", seatRoutes(io));
+
+
+    /* ================= CHAT SYSTEM ================= */
+
+    let messages = [];
+
+    const typingSockets = new Set();
+
+    const bannedWords = ["fuck","shit","ass","bitch"];
+
+
+    const cleanText = (text) => {
+
+      return bannedWords.reduce((result,word)=>{
+
+        const regex = new RegExp(`\\b${word}\\b`,"gi");
+
+        return result.replace(regex,"***");
+
+      },text);
+
     };
 
-    messages.push(msg);
-    if (messages.length > 1000) messages.shift();
 
-    io.emit("newMessage", msg);
-  });
+    /* ================= SOCKET CONNECTION ================= */
 
-  socket.on("disconnect", () => {
-    typingSockets.delete(socket.id);
-    onlineUsers = Math.max(0, onlineUsers - 1);
+    io.on("connection",(socket)=>{
 
-    io.emit("online", onlineUsers);
-    io.emit("typing", typingSockets.size > 0);
+      console.log("✅ User connected:",socket.id);
 
-    console.log("❌ User disconnected");
-  });
-});
 
-/* ================= SERVER ================= */
+      /* ONLINE COUNT */
 
-server.listen(PORT, () => {
-  console.log(`🔥 Server running on port ${PORT}`);
-});
+      io.emit("online",io.engine.clientsCount);
+
+      console.log(`Current users online: ${io.engine.clientsCount}`);
+
+
+      /* SEND LAST 50 MESSAGES */
+
+      socket.emit("oldMessages",messages.slice(-50));
+
+
+      /* TYPING EVENT */
+
+      socket.on("typing",(isTyping)=>{
+
+        if(isTyping) typingSockets.add(socket.id);
+        else typingSockets.delete(socket.id);
+
+        io.emit("typing",typingSockets.size > 0);
+
+      });
+
+
+      /* SEND MESSAGE */
+
+      socket.on("sendMessage",(data)=>{
+
+        if(!data.message?.trim() || data.message.length > 500) return;
+
+        const msg = {
+
+          id:Date.now().toString(),
+
+          username:data.username || "Anonymous",
+
+          message:cleanText(data.message),
+
+          createdAt:new Date()
+
+        };
+
+
+        messages.push(msg);
+
+        if(messages.length > 1000) messages.shift();
+
+
+        io.emit("newMessage",msg);
+
+      });
+
+
+      /* DISCONNECT */
+
+      socket.on("disconnect",()=>{
+
+        typingSockets.delete(socket.id);
+
+        io.emit("online",io.engine.clientsCount);
+
+        console.log("❌ User disconnected");
+
+      });
+
+    });
+
+
+    /* ================= START SERVER ================= */
+
+    server.listen(PORT,()=>{
+
+      console.log(`🔥 Server running on port ${PORT}`);
+
+    });
+
+
+  } catch(error){
+
+    console.error("Critical Server Error:",error);
+
+    process.exit(1);
+
+  }
+
+};
+
+startServer();

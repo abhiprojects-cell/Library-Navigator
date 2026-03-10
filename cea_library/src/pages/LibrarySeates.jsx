@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink,useNavigate } from "react-router-dom";
+import { NavLink } from "react-router-dom";
 import axios from "axios";
 import { io } from "socket.io-client";
 
@@ -9,40 +9,60 @@ export default function LibrarySeats() {
   const [seats, setSeats] = useState([]);
   const [mySeat, setMySeat] = useState(null);
   const [scale, setScale] = useState(1);
+  const [loading, setLoading] = useState(true);
 
+  const user = JSON.parse(localStorage.getItem("user")) || {};
+  const userId = user.id || user._id; // Handle both id and _id
   const token = localStorage.getItem("token");
   const headers = { Authorization: `Bearer ${token}` };
-
-  useEffect(() => {
-    fetchSeats();
-    socket.on("seatUpdated", (seat) => {
-      setSeats((prev) => prev.map((s) => (s._id === seat._id ? seat : s)));
-      const user = JSON.parse(localStorage.getItem("user"));
-      if (seat.occupiedBy === user?._id) setMySeat(seat.seatNumber);
-      if (seat.status === "free" && mySeat === seat.seatNumber) setMySeat(null);
-    });
-    return () => socket.off("seatUpdated");
-  }, [mySeat]);
 
   const fetchSeats = async () => {
     try {
       const res = await axios.get("http://localhost:5000/api/seats");
       setSeats(res.data);
-      const user = JSON.parse(localStorage.getItem("user"));
-      const mine = res.data.find((s) => s.occupiedBy === user?._id);
-      if (mine) setMySeat(mine.seatNumber);
+      
+      // Sync mySeat with reality from backend
+      const mine = res.data.find(
+        (s) => userId && String(s.occupiedBy) === String(userId)
+      );
+      if (mine) {
+        setMySeat(mine.seatNumber);
+      } else {
+        setMySeat(null);
+      }
+      setLoading(false);
     } catch (err) {
       console.error("Failed to fetch seats:", err);
+      setLoading(false);
     }
   };
 
+  useEffect(() => {
+    fetchSeats();
+
+    // Listen for real-time updates and sync state
+    socket.on("seatUpdated", fetchSeats);
+    socket.on("allSeatsReset", fetchSeats);
+
+    return () => {
+      socket.off("seatUpdated");
+      socket.off("allSeatsReset");
+    };
+  }, []);
+
   const occupySeat = async (num) => {
+    // 💡 Toggle behavior: if clicking my own seat, release it
+    if (num === mySeat) {
+      return leaveSeat();
+    }
+
     try {
       await axios.post(
         "http://localhost:5000/api/seats/occupy",
         { seatNumber: num },
         { headers },
       );
+      // fetchSeats() will be triggered by socket "seatUpdated"
     } catch (err) {
       alert(err.response?.data || "Failed to book seat");
     }
@@ -56,12 +76,12 @@ export default function LibrarySeats() {
         { headers },
       );
       setMySeat(null);
+      // fetchSeats() will be triggered by socket "seatUpdated"
     } catch (err) {
       alert(err.response?.data || "Failed to release seat");
     }
   };
 
-  // Logic to group 60 seats into 10 tables
   const groupSeatsByTable = () => {
     const tables = [];
     const sortedSeats = [...seats].sort((a, b) => a.seatNumber - b.seatNumber);
@@ -76,8 +96,6 @@ export default function LibrarySeats() {
     }
     return tables;
   };
-
-  const tables = groupSeatsByTable();
 
   const Seat = ({ seat }) => {
     const isMySeat = seat.seatNumber === mySeat;
@@ -103,6 +121,10 @@ export default function LibrarySeats() {
     );
   };
 
+  const tables = groupSeatsByTable();
+
+  if (loading) return null;
+
   return (
     <div className="min-h-screen bg-gray-50 font-sans flex flex-col overflow-hidden">
       {/* Header */}
@@ -114,7 +136,7 @@ export default function LibrarySeats() {
           <span className="text-xs text-[#1EA83C] font-medium">
             ● System Live
           </span>
-          <NavLink to="/">back</NavLink>
+          <NavLink to="/profile" className="text-blue-500 text-xs font-bold hover:underline">← profile</NavLink>
         </div>
         <div className="text-right">
           <p className="text-[10px] text-gray-400 uppercase font-bold">
@@ -205,7 +227,7 @@ export default function LibrarySeats() {
               </div>
               <button
                 onClick={leaveSeat}
-                className="bg-red-500 hover:bg-red-600 text-white px-8 py-3 rounded-xl font-bold text-sm transition-all"
+                className="bg-red-500 hover:bg-red-600 text-white px-8 py-3 rounded-xl font-bold text-sm transition-all shadow-md active:scale-95"
               >
                 Release Seat
               </button>

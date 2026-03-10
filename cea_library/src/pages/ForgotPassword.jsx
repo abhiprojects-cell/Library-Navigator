@@ -8,8 +8,16 @@ export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const emailRegex = /^adr\d{2}(cs|me|ec|ee|ce)\d{3}@cea\.ac\.in$/;
+
   const requestOTP = async (e) => {
     e.preventDefault();
+
+    if (!emailRegex.test(email)) {
+      alert("Use valid college email like adr23cs001@cea.ac.in");
+      return;
+    }
+
     setLoading(true);
 
     try {
